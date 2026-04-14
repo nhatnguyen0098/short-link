@@ -1,0 +1,65 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: shortlink
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - '6379:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  link-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: link-service
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/shortlink
+      REDIS_URL: redis://redis:6379
+      LINK_GRPC_PORT: '50051'
+      SHORT_LINK_BASE_URL: http://localhost:3000
+      REDIS_CACHE_TTL_SECONDS: '86400'
+      NANOID_LENGTH: '8'
+    ports:
+      - '50051:50051'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: gateway
+    environment:
+      PORT: '3000'
+      LINK_GRPC_URL: link-service
+      LINK_GRPC_PORT: '50051'
+    ports:
+      - '3000:3000'
+    depends_on:
+      - link-service
+
+volumes:
+  postgres_data:

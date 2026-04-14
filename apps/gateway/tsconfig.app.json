@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "baseUrl": "../../",
+    "outDir": "../../dist",
+    "rootDir": "../..",
+    "paths": {
+      "libs/*": ["libs/*"]
+    }
+  },
+  "include": ["./**/*.ts", "../../libs/**/*.ts"],
+  "exclude": ["**/*.spec.ts", "**/*.e2e-spec.ts"]
+}

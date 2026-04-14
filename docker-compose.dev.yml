@@ -1,0 +1,105 @@
+# Development: bind-mount source + Nest/Vite watch.
+# Usage: docker compose -f docker-compose.dev.yml up --build
+# Anonymous /app/node_modules keeps Linux deps from the image; if you add packages,
+# scripts/docker-dev-npm.sh runs npm ci when package-lock.json is newer than the stamp.
+# Or: docker compose ... down -v && build --no-cache to reset node_modules volume.
+# CHOKIDAR_USEPOLLING helps file watching on Docker Desktop (Mac/Win).
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: shortlink
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data_dev:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - '6379:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  link-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/shortlink
+      REDIS_URL: redis://redis:6379
+      LINK_GRPC_PORT: '50051'
+      SHORT_LINK_BASE_URL: http://localhost:3000
+      REDIS_CACHE_TTL_SECONDS: '86400'
+      NANOID_LENGTH: '8'
+      NODE_ENV: development
+      CHOKIDAR_USEPOLLING: 'true'
+    ports:
+      - '50051:50051'
+    volumes:
+      - .:/app
+      - /app/node_modules
+    command:
+      [
+        'sh',
+        '-c',
+        'sh /app/scripts/docker-dev-npm.sh && npx nest start link-service --watch',
+      ]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    environment:
+      PORT: '3000'
+      LINK_GRPC_URL: link-service
+      LINK_GRPC_PORT: '50051'
+      NODE_ENV: development
+      CHOKIDAR_USEPOLLING: 'true'
+    ports:
+      - '3000:3000'
+    volumes:
+      - .:/app
+      - /app/node_modules
+    command:
+      [
+        'sh',
+        '-c',
+        'sh /app/scripts/docker-dev-npm.sh && npx nest start gateway --watch',
+      ]
+    depends_on:
+      - link-service
+
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile.dev
+    environment:
+      VITE_API_URL: http://localhost:3000
+      CHOKIDAR_USEPOLLING: 'true'
+    ports:
+      - '5173:5173'
+    volumes:
+      - ./apps/web:/app
+      - /app/node_modules
+    depends_on:
+      - gateway
+
+volumes:
+  postgres_data_dev:

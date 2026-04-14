@@ -1,0 +1,62 @@
+version: '3'
+
+tasks:
+  docker:up:
+    desc: Build and start Postgres, Redis, link-service, and gateway
+    cmds:
+      - docker compose up --build
+
+  docker:down:
+    desc: Stop Docker Compose stack
+    cmds:
+      - docker compose down
+
+  docker:down:volumes:
+    desc: Stop stack and remove Postgres volume
+    cmds:
+      - docker compose down -v
+
+  docker:dev:
+    desc: Dev stack with bind mounts — Nest gateway/link-service and Vite web watch TS/HMR
+    cmds:
+      - docker compose -f docker-compose.dev.yml up --build
+
+  docker:dev:down:
+    desc: Stop dev compose stack (docker-compose.dev.yml)
+    cmds:
+      - docker compose -f docker-compose.dev.yml down
+
+  docker:dev:down:volumes:
+    desc: Stop dev stack and remove dev Postgres volume
+    cmds:
+      - docker compose -f docker-compose.dev.yml down -v
+
+  start:link-service:
+    desc: Run link-service with Nest watch (expects Postgres and Redis on localhost)
+    cmds:
+      - npx nest start link-service --watch
+
+  start:gateway:
+    desc: Run gateway with Nest watch (expects link-service reachable at LINK_GRPC_URL)
+    cmds:
+      - npx nest start gateway --watch
+
+  start:web:
+    desc: Run React dev server (Vite) for the short-link UI
+    cmds:
+      - npm run dev --prefix apps/web
+
+  build:
+    desc: Build all Nest applications
+    cmds:
+      - npx nest build
+
+  build:web:
+    desc: Build React app (static output in apps/web/dist)
+    cmds:
+      - npm run build --prefix apps/web
+
+  start:all:
+    desc: Start full stack via Docker Compose
+    cmds:
+      - task: docker:up
